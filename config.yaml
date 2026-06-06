@@ -1,0 +1,29 @@
+# process names are case-insensitive
+# you can use 'deej.current' to control the currently focused window (Hyprland/Sway/X11)
+# you can use 'deej.unmapped' to control all apps that aren't bound to any slider
+slider_mapping:
+  # Slider 1: Internes Audio (Lautsprecher)
+  0: "Internes Audio Analoges Stereo [Out]"
+
+  # Slider 2: FiiO E10 Kopfhörer (über Loopback-Stream)
+  1: "Fiio E10 Analoges Stereo [Out]"
+
+  # Slider 3: Zen Browser
+  2: zen-bin
+
+  # Slider 4: Deezer
+  3: electron
+
+  # Slider 5: Discord
+  4: Discord
+
+# set this to true if you want the controls inverted (i.e. top is 0%, bottom is 100%)
+invert_sliders: true
+
+# settings for connecting to the Arduino/ESP32 board
+com_port: /dev/ttyDeej
+baud_rate: 9600
+
+# adjust the amount of signal noise reduction depending on your hardware quality
+# supported values are "low" (excellent hardware), "default" (regular hardware) or "high" (bad, noisy hardware)
+noise_reduction: high

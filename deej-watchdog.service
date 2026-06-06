@@ -1,0 +1,12 @@
+[Unit]
+Description=Deej Device Watchdog
+After=deej.service
+
+[Service]
+Type=simple
+ExecStart=/home/kernic/deej/deej-watchdog.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

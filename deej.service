@@ -1,0 +1,18 @@
+[Unit]
+Description=Deej Hardware Audio Mixer
+After=pipewire.service pipewire-pulse.service graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/home/kernic/deej/deej-launch.sh
+WorkingDirectory=/home/kernic/deej
+Restart=always
+RestartSec=5
+Environment="WAYLAND_DISPLAY=wayland-1"
+Environment="GDK_BACKEND=wayland"
+Environment="XDG_RUNTIME_DIR=/run/user/1000"
+Environment="XDG_SESSION_TYPE=wayland"
+Environment="XDG_CURRENT_DESKTOP=Hyprland"
+
+[Install]
+WantedBy=default.target
