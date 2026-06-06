@@ -1,122 +1,122 @@
 # deej-linux
 
-Deej-Hardware-Audio-Mixer für Linux mit **PipeWire**, nativem Loopback-Dual-Output und automatischem Geräte-Watchdog.
+A Linux **PipeWire** setup for the [deej](https://github.com/omriharel/deej) hardware audio mixer, featuring native loopback dual-output and an automatic device watchdog.
 
-> Dies ist kein Fork von deej selbst, sondern ein komplettes Linux-Setup inkl. Config, Installer, systemd-Services und PipeWire-Loopback – gebaut auf [omriharel/deej](https://github.com/omriharel/deej).
+> This is not a fork of deej itself. It is a complete Linux configuration layer — config, installer, systemd services, and PipeWire loopback — built on top of the upstream deej project.
 
 ---
 
 ## Features
 
-- **PipeWire-native Loopback** für gleichzeitige Ausgabe auf Lautsprecher (Internes Audio) und Kopfhörer (FiiO E10)
-- **5-Kanal-Mixer** (Lautsprecher, Kopfhörer, Browser, Deezer, Discord)
-- **Automatischer Geräte-Watchdog** – Deej startet, stoppt und restartet sich selbst, wenn der Arduino abgezogen, umgesteckt oder der USB-Port wechselt
-- **Stabiler Serial-Port** via udev-Rule (`/dev/ttyDeej`) – unabhängig von `ttyUSB0`/`ttyUSB1`
-- **Hyprland-Integration** – Slider 5 steuert das aktive Fenster (`deej.current`)
+- **PipeWire-native loopback** for simultaneous output to speakers (internal audio) and headphones (FiiO E10)
+- **5-channel mixer** (speakers, headphones, browser, Deezer, Discord)
+- **Automatic device watchdog** — deej starts, stops, and restarts itself when the Arduino is unplugged, replugged, or changes USB ports
+- **Stable serial port** via udev rule (`/dev/ttyDeej`) — independent of `ttyUSB0` / `ttyUSB1`
+- **Hyprland integration** — slider 5 controls the currently focused window (`deej.current`)
 
 ---
 
-## Voraussetzungen
+## Requirements
 
-- Arch Linux (oder PipeWire-Distro)
-- Hyprland (für `deej.current` / Focused-Window-Slider)
+- Arch Linux (or any PipeWire-based distro)
+- Hyprland (for `deej.current` / focused-window slider)
 - `pipewire`, `pipewire-pulse`, `wireplumber`
-- Arduino/ESP32 mit deej-Firmware (5 Slider)
-- Go (nur zum Rebuild vom Binary)
+- Arduino / ESP32 with deej firmware (5 sliders)
+- Go (only if rebuilding the binary from source)
 
 ---
 
 ## Installation
 
 ```bash
-# 1. Repo klonen
+# 1. Clone the repo
 git clone https://github.com/KernicDE/deej-linux.git
 cd deej-linux
 
-# 2. Installer ausführen
+# 2. Run the installer
 bash install.sh
 
-# 3. udev-Rule anlegen (braucht sudo, falls noch nicht vorhanden)
+# 3. Create the udev rule (needs sudo if not already present)
 sudo tee /etc/udev/rules.d/99-deej.rules <<'EOF'
 SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", ATTRS{serial}=="A5069RR4", SYMLINK+="ttyDeej", MODE="0660", GROUP="uucp"
 EOF
 sudo udevadm control --reload-rules
 sudo udevadm trigger
 
-# 4. PipeWire neustarten
+# 4. Restart PipeWire
 systemctl --user restart pipewire pipewire-pulse
 
-# 5. Deej + Watchdog starten
+# 5. Start deej and the watchdog
 systemctl --user start deej.service
 systemctl --user start deej-watchdog.service
 
-# Autostart enablen (optional)
+# Enable autostart (optional)
 systemctl --user enable deej.service
 systemctl --user enable deej-watchdog.service
 ```
 
 ---
 
-## Slider-Zuordnung
+## Slider Mapping
 
-| Slider | Steuerung | Beschreibung |
+| Slider | Control | Description |
 |---|---|---|
-| 0 | Internes Audio | Lautsprecher – Master-Volume |
-| 1 | FiiO E10 | Kopfhörer – unabhängiger Trim |
+| 0 | Internal Audio | Speakers — master volume |
+| 1 | FiiO E10 | Headphones — independent trim |
 | 2 | zen-bin | Zen Browser |
 | 3 | electron | Deezer |
-| 4 | Discord | Discord Voice |
+| 4 | Discord | Discord voice |
 
-Slider 0 und 1 sind **unabhängig**: Slider 0 ist der Master für Lautsprecher (und damit auch das Signal, das der Loopback auf den Kopfhörer spiegelt). Slider 1 regelt nur die Lautstärke des Kopfhörer-Loopbacks.
+Sliders 0 and 1 are **independent**: slider 0 is the master for speakers (and the signal the loopback mirrors to headphones). Slider 1 only adjusts the headphone loopback volume.
 
 ---
 
-## Architektur
+## Architecture
 
 ### Dual-Output via PipeWire Loopback
 
-Statt `pactl load-module` (was nach PipeWire-Restart verschwindet) nutzen wir einen **nativen PipeWire-Loopback** in `~/.config/pipewire/pipewire.conf.d/10-loopback-fiio.conf`:
+Instead of `pactl load-module` (which disappears on PipeWire restart), we use a **native PipeWire loopback** configured in `~/.config/pipewire/pipewire.conf.d/10-loopback-fiio.conf`:
 
-- **Capture**: Monitor vom internen Audio-Sink
+- **Capture**: monitor of the internal audio sink
 - **Playback**: FiiO E10 USB DAC
-- PipeWire verwaltet den Loopback nativ – überlebt Sleep/Wake und Restarts
+- PipeWire manages the loopback natively — survives sleep/wake and restarts
 
-### Serial-Port-Stabilität
+### Serial Port Stability
 
-Arduino-USB-Ports (`ttyUSB0`, `ttyUSB1`) sind instabil. Ein udev-Rule bindet den Arduino an einen festen Symlink `/dev/ttyDeej`. Deej spricht nur noch `/dev/ttyDeej` an.
+Arduino USB ports (`ttyUSB0`, `ttyUSB1`) are unstable. A udev rule binds the Arduino to a stable symlink `/dev/ttyDeej`. Deej only ever talks to `/dev/ttyDeej`.
 
 ### Watchdog
 
-`deej-watchdog.service` prüft alle 5 Sekunden:
+`deej-watchdog.service` checks every 5 seconds:
 
-- Arduino da (`/dev/ttyDeej` gültig) → Deej starten
-- Arduino weg → Deej stoppen
-- Port gewechselt (z. B. `ttyUSB0` → `ttyUSB1`) → Deej automatisch neu starten
+- Arduino present (`/dev/ttyDeej` valid) → start deej
+- Arduino gone → stop deej
+- Port changed (e.g. `ttyUSB0` → `ttyUSB1`) → automatically restart deej
 
-Das deckt ab: USB-Reset, Umstecken, Sleep/Wake, sporadische Port-Sprünge.
+This covers: USB reset, unplug/replug, sleep/wake, sporadic port jumps.
 
 ---
 
-## Projektstruktur
+## Project Layout
 
 ```
 .
-├── deej-official/          # Upstream deej (Go-Source, fork von omriharel/deej)
-├── deej-test               # Produktions-Binary (wird nach ~/deej/deej kopiert)
-├── config.yaml             # Deej-Konfig (Slider, Serial-Port, Noise-Reduction)
-├── deej-launch.sh          # Wrapper: Hyprland-Sig, PipeWire-Wait, Loopback-Volume
-├── deej-watchdog.sh        # Geräte-Monitor für automatische Restarts
-├── deej.service            # systemd-Unit für deej
-├── deej-watchdog.service   # systemd-Unit für den Watchdog
-├── 10-loopback-fiio.conf   # PipeWire Loopback-Konfig
-├── install.sh              # One-Shot-Installer
-├── pw_demo.go              # PipeWire-Diagnose-Tool (Node-Namen finden)
-└── AGENTS.md               # Technische Details für AI-Coding-Agenten
+├── deej-official/          # Upstream deej (Go source, fork of omriharel/deej)
+├── deej-test               # Production binary (copied to ~/deej/deej by install.sh)
+├── config.yaml             # Deej config (sliders, serial port, noise reduction)
+├── deej-launch.sh          # Wrapper: Hyprland sig, PipeWire wait, loopback volume
+├── deej-watchdog.sh        # Device monitor for automatic restarts
+├── deej.service            # systemd unit for deej
+├── deej-watchdog.service   # systemd unit for the watchdog
+├── 10-loopback-fiio.conf   # PipeWire loopback config
+├── install.sh              # One-shot installer
+├── pw_demo.go              # PipeWire diagnostic tool (find node names)
+└── AGENTS.md               # Technical details for AI coding agents
 ```
 
 ---
 
-## Rebuild vom Binary
+## Rebuilding the Binary
 
 ```bash
 cd deej-official
@@ -127,34 +127,34 @@ go build -o ../deej-test ./...
 
 ## Troubleshooting
 
-**Deej reagiert nicht mehr**
-→ Prüfen: `systemctl --user status deej.service` und `systemctl --user status deej-watchdog.service`
-→ Meistens: Arduino-Port hat gewechselt. Der Watchdog sollte das in < 5 Sekunden selbst fixen.
+**Deej stops responding**
+→ Check: `systemctl --user status deej.service` and `systemctl --user status deej-watchdog.service`
+→ Most common cause: Arduino port changed. The watchdog should fix this automatically within 5 seconds.
 
-**Kein Sound auf FiiO**
+**No sound on FiiO**
 → `systemctl --user restart pipewire pipewire-pulse`
-→ Loopback läuft nativ, sollte sich selbst wieder aufbauen.
+→ The loopback is native and should rebuild itself automatically.
 
-**Serial-Port Permission denied**
-→ `sudo usermod -aG uucp $USER` und Re-Login.
+**Serial port permission denied**
+→ `sudo usermod -aG uucp $USER` and re-login.
 
-**Neue App finden (z. B. Spotify statt Deezer)**
-→ `go run pw_demo.go` zeigt alle aktiven Audio-Nodes mit Prozessnamen. Den Namen in `config.yaml` eintragen.
+**Adding a new app (e.g. Spotify instead of Deezer)**
+→ `go run pw_demo.go` shows all active audio nodes with process names. Add the name to `config.yaml`.
 
 ---
 
 ## Hardware
 
-| Komponente | Details |
+| Component | Details |
 |---|---|
-| Internes Audio | `alsa_output.pci-0000_00_1f.3.analog-stereo` |
+| Internal audio | `alsa_output.pci-0000_00_1f.3.analog-stereo` |
 | FiiO E10 USB DAC | `alsa_output.usb-FiiO_DigiHug_USB_Audio-01.analog-stereo` |
 | Arduino | FT232 (`0403:6001`, Serial `A5069RR4`) |
 
-Bei Hardware-Wechsel: `10-loopback-fiio.conf` und udev-Rule anpassen.
+If hardware changes: update `10-loopback-fiio.conf` and the udev rule.
 
 ---
 
-## Lizenz
+## License
 
-Deej selbst steht unter der MIT-Lizenz von [Omri Harel](https://github.com/omriharel/deej). Dieses Linux-Setup ist ein unabhängiges Konfigurations-Repository.
+Deej itself is under the MIT license by [Omri Harel](https://github.com/omriharel/deej). This Linux setup is an independent configuration repository.
