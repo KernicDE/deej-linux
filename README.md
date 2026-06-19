@@ -9,17 +9,15 @@ A Linux **PipeWire** setup for the [deej](https://github.com/omriharel/deej) har
 ## Features
 
 - **PipeWire-native loopback** for simultaneous output to speakers (internal audio) and headphones (FiiO E10)
-- **5-channel mixer** (speakers, headphones, browser, Deezer, Discord)
+- **5-channel mixer** (speakers, headphones, microphone, browser/Discord/Steam/Deezer, games)
 - **Automatic device watchdog** — deej starts, stops, and restarts itself when the Arduino is unplugged, replugged, or changes USB ports
 - **Stable serial port** via udev rule (`/dev/ttyDeej`) — independent of `ttyUSB0` / `ttyUSB1`
-- **Hyprland integration** — slider 5 controls the currently focused window (`deej.current`)
 
 ---
 
 ## Requirements
 
 - Arch Linux (or any PipeWire-based distro)
-- Hyprland (for `deej.current` / focused-window slider)
 - `pipewire`, `pipewire-pulse`, `wireplumber`
 - Arduino / ESP32 with deej firmware (5 sliders)
 - Go (only if rebuilding the binary from source)
@@ -33,20 +31,13 @@ A Linux **PipeWire** setup for the [deej](https://github.com/omriharel/deej) har
 git clone https://github.com/KernicDE/deej-linux.git
 cd deej-linux
 
-# 2. Run the installer
+# 2. Run the installer (needs sudo for the udev rule)
 bash install.sh
 
-# 3. Create the udev rule (needs sudo if not already present)
-sudo tee /etc/udev/rules.d/99-deej.rules <<'EOF'
-SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", ATTRS{serial}=="A5069RR4", SYMLINK+="ttyDeej", MODE="0660", GROUP="uucp"
-EOF
-sudo udevadm control --reload-rules
-sudo udevadm trigger
-
-# 4. Restart PipeWire
+# 3. Restart PipeWire
 systemctl --user restart pipewire pipewire-pulse
 
-# 5. Start deej and the watchdog
+# 4. Start deej and the watchdog
 systemctl --user start deej.service
 systemctl --user start deej-watchdog.service
 
@@ -63,11 +54,16 @@ systemctl --user enable deej-watchdog.service
 |---|---|---|
 | 0 | Internal Audio | Speakers — master volume |
 | 1 | FiiO E10 | Headphones — independent trim |
-| 2 | zen-bin | Zen Browser |
-| 3 | electron | Deezer |
-| 4 | Discord | Discord voice |
+| 2 | Antlion USB Microphone Mono | Microphone input gain |
+| 3 | zen, brave, Discord, steam, electron | Browser, Discord, Steam, Deezer (Electron) |
+| 4 | steamwebhelper, proton, wine64-preloader, wine, ... | Steam helpers, Proton, and most Windows/Proton games |
 
 Sliders 0 and 1 are **independent**: slider 0 is the master for speakers (and the signal the loopback mirrors to headphones). Slider 1 only adjusts the headphone loopback volume.
+
+> **Notes:**
+> - Most Proton/Windows games appear as `wine64-preloader` in PipeWire, so slider 4 covers them generically. Some games may need their specific name added to `config.yaml`.
+> - Use `go run pw_demo.go` to look up process names for new apps/games.
+> - On startup, deej waits **3 seconds** to let noisy potentiometer readings settle before applying the slider values.
 
 ---
 

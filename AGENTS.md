@@ -19,6 +19,7 @@ A Linux setup for [deej](https://github.com/omriharel/deej) — a hardware audio
 | `deej.service` | systemd user unit that runs `deej-launch.sh` |
 | `deej-watchdog.service` | systemd user unit that runs `deej-watchdog.sh` |
 | `10-loopback-fiio.conf` | Native PipeWire loopback config (internal audio → FiiO E10) |
+| `99-deej.rules` | udev rule: stable `/dev/ttyDeej` symlink + disables USB autosuspend |
 | `install.sh` | One-shot installer: copies binaries, configs, services, enables units |
 
 ## Build & Run
@@ -39,14 +40,11 @@ go run pw_demo.go
 ## Install / Deploy
 
 ```bash
-# Run from repo root — copies binary + config + services to ~/deej/
+# Run from repo root — copies binary + config + services + udev rule
 bash install.sh
 
-# The udev rule is NOT installed by install.sh (needs sudo).
-# If setting up on a fresh machine, create it manually:
-sudo tee /etc/udev/rules.d/99-deej.rules <<'EOF'
-SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", ATTRS{serial}=="A5069RR4", SYMLINK+="ttyDeej", MODE="0660", GROUP="uucp"
-EOF
+# If you prefer manual udev setup:
+sudo cp 99-deej.rules /etc/udev/rules.d/99-deej.rules
 sudo udevadm control --reload-rules
 sudo udevadm trigger
 
@@ -81,10 +79,14 @@ Deej maps sliders to PipeWire sessions:
 | Slider | Config entry | What it controls |
 |---|---|---|
 | 0 | `"Internes Audio Analoges Stereo [Out]"` | Internal audio sink = speaker volume |
-| 1 | `"Fiio E10 Analoges Stereo [Out]"` | Loopback stream into FiiO = headphone volume |
-| 2 | zen-bin | Zen Browser |
-| 3 | electron | Deezer |
-| 4 | Discord | Discord voice output |
+| 1 | `"Fiio E10 Analoges Stereo [Out]"` | FiiO E10 headphone sink volume |
+| 2 | `"Antlion USB Microphone Mono"` | Microphone input gain |
+| 3 | `zen`, `brave`, `Discord`, `steam`, `electron` | Browsers, Discord, Steam, Deezer/Electron apps |
+| 4 | `steamwebhelper`, `proton`, `wine64-preloader`, `wine`, ... | Steam helpers, Proton, and most Windows/Proton games |
+
+> **Notes:**
+> - deej matches on `application.process.binary`. Most Proton/Windows games appear as `wine64-preloader`; add other game-specific names as needed.
+> - On startup, deej waits **3 seconds** before applying slider values. This lets noisy potentiometer readings settle and prevents volume jumps to phantom values.
 
 Slider 0 and 1 are independent: slider 1 is a headphone-only trim, slider 0 is master for speakers (and what the loopback mirrors to headphones).
 
@@ -96,12 +98,11 @@ The Arduino has an unstable USB port assignment (`ttyUSB0` / `ttyUSB1`). A **ude
 
 | Service | Purpose |
 |---|---|
-| `deej.service` | Starts `deej-launch.sh` (waits for PipeWire, then runs deej). Depends on `pipewire.service` and `pipewire-pulse.service`. |
+| `deej.service` | Starts `deej-launch.sh` (sets Hyprland sig, waits for PipeWire, sets loopback volume, then runs deej). Depends on `pipewire.service` and `pipewire-pulse.service`. |
 | `deej-watchdog.service` | Monitors `/dev/ttyDeej` every 5 s. Starts deej when the device appears, stops it when it disappears, restarts it when the port changes. |
 
 **Obsolete services — must not be enabled:**
 - `deej-dual-audio.service` (removed)
-- `deej-loopback.service` (removed)
 
 ### `pw_demo.go`
 
@@ -122,6 +123,7 @@ These are hardcoded in `10-loopback-fiio.conf` and the udev rule. If the hardwar
 - **No sound on FiiO after restart**: Check `pactl list short modules | grep loopback` — if empty, run `systemctl --user restart pipewire` (native config should auto-reload).
 - **Sink not found by deej**: Run `pw_demo.go` or `pactl list short sinks` to verify names match `config.yaml`. For hardware sinks check `wpctl status`.
 - **Serial port permission denied**: Add user to `uucp` group: `sudo usermod -aG uucp $USER`.
-- **Serial port keeps changing (ttyUSB0 / ttyUSB1)**: The udev rule in `/etc/udev/rules.d/99-deej.rules` creates `/dev/ttyDeej`. If the hardware changes, update the rule and reload with `sudo udevadm control --reload-rules && sudo udevadm trigger`.
+- **Serial port keeps changing (ttyUSB0 / ttyUSB1)**: The udev rule in `/etc/udev/rules.d/99-deej.rules` creates `/dev/ttyDeej`. If the hardware changes, update both `99-deej.rules` and `AGENTS.md`, then reload with `sudo udevadm control --reload-rules && sudo udevadm trigger`.
+- **Deej reacts with a delay after inactivity (>1 min)**: USB autosuspend puts the FTDI chip to sleep. The `99-deej.rules` now sets `ATTR{power/control}="on"` for the device. Re-plug the Arduino or run `sudo udevadm trigger` to apply.
 - **Deej stops reacting after Arduino is unplugged / re-plugged**: The `deej-watchdog.service` should handle this automatically. Check its status with `systemctl --user status deej-watchdog.service`.
 - **Graph change spam in deej logs every 5 seconds**: Old watchdog service still running — `systemctl --user stop deej-loopback.service && systemctl --user disable deej-loopback.service`.

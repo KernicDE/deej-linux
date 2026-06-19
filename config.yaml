@@ -5,17 +5,36 @@ slider_mapping:
   # Slider 1: Internes Audio (Lautsprecher)
   0: "Internes Audio Analoges Stereo [Out]"
 
-  # Slider 2: FiiO E10 Kopfhörer (über Loopback-Stream)
+  # Slider 2: FiiO E10 Kopfhörer
   1: "Fiio E10 Analoges Stereo [Out]"
 
-  # Slider 3: Zen Browser
-  2: zen-bin
+  # Slider 3: Antlion USB Mikrofon
+  2: "Antlion USB Microphone Mono"
 
-  # Slider 4: Deezer
-  3: electron
+  # Slider 4: Browser, Discord, Steam, Deezer
+  3:
+    - zen-bin
+    - zen
+    - brave
+    - brave-bin
+    - Discord
+    - steam
+    - electron
 
-  # Slider 5: Discord
-  4: Discord
+  # Slider 5: Steam/Proton/Spiele
+  # wine64-preloader fasst die meisten 64-bit Proton/Windows-Spiele ab.
+  4:
+    - steamwebhelper
+    - gameoverlayui
+    - steamerrorreporter
+    - pressure-vessel
+    - proton
+    - wine
+    - wine64
+    - wine64-preloader
+    - wine-preloader
+    - wineserver
+    - explorer.exe
 
 # set this to true if you want the controls inverted (i.e. top is 0%, bottom is 100%)
 invert_sliders: true
@@ -26,4 +45,4 @@ baud_rate: 9600
 
 # adjust the amount of signal noise reduction depending on your hardware quality
 # supported values are "low" (excellent hardware), "default" (regular hardware) or "high" (bad, noisy hardware)
-noise_reduction: high
+noise_reduction: low

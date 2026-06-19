@@ -1,0 +1,5 @@
+# Deej Arduino FT232 USB-Serial
+# Erstellt stabilen Symlink /dev/ttyDeej und deaktiviert USB-Autosuspend
+
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", ATTRS{serial}=="A5069RR4", SYMLINK+="ttyDeej", MODE="0660", GROUP="uucp"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0403", ATTR{idProduct}=="6001", ATTR{serial}=="A5069RR4", ATTR{power/control}="on"

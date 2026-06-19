@@ -1,13 +1,7 @@
 #!/bin/bash
 
-# Hyprland instance signature dynamisch ermitteln
-sig=$(ls "$XDG_RUNTIME_DIR/hypr/" 2>/dev/null | head -1)
-if [ -n "$sig" ]; then
-    export HYPRLAND_INSTANCE_SIGNATURE="$sig"
-fi
-
-# Warten bis PipeWire und USB-Geräte vollständig initialisiert sind
-sleep 30
+# Warten bis PipeWire bereit ist (max 60s statt blindem sleep 30)
+timeout 60 bash -c 'until wpctl status &>/dev/null; do sleep 2; done'
 
 # Loopback auf 1.0 setzen sobald er bereit ist (Hintergrund-Task)
 (

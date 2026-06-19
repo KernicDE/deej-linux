@@ -13,6 +13,18 @@ chmod +x "$DEEJ_DIR/deej" "$DEEJ_DIR/deej-launch.sh" "$DEEJ_DIR/deej-watchdog.sh
 
 echo "Deej installiert nach $DEEJ_DIR"
 
+# --- udev Rule (braucht sudo) ---
+if command -v sudo &>/dev/null; then
+    sudo cp 99-deej.rules /etc/udev/rules.d/99-deej.rules
+    sudo udevadm control --reload-rules
+    sudo udevadm trigger
+    echo "udev-Rule installiert und neu geladen"
+else
+    echo "HINWEIS: sudo nicht verfuegbar. udev-Rule manuell installieren:"
+    echo "  sudo cp 99-deej.rules /etc/udev/rules.d/99-deej.rules"
+    echo "  sudo udevadm control --reload-rules && sudo udevadm trigger"
+fi
+
 # --- PipeWire nativer Loopback ---
 PIPEWIRE_CONF_DIR="$HOME/.config/pipewire/pipewire.conf.d"
 mkdir -p "$PIPEWIRE_CONF_DIR"
