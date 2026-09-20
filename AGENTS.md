@@ -18,7 +18,9 @@ A Linux setup for [deej](https://github.com/omriharel/deej) — a hardware audio
 | `deej-watchdog.sh` | Monitors `/dev/ttyDeej` and restarts/stops deej on device changes |
 | `deej.service` | systemd user unit that runs `deej-launch.sh` |
 | `deej-watchdog.service` | systemd user unit that runs `deej-watchdog.sh` |
-| `10-loopback-fiio.conf` | Native PipeWire loopback config (internal audio → FiiO E10) |
+| `10-loopback-eq-split.conf` | Native PipeWire loopback config (Z4-EQ sink → DT990-EQ sink) |
+| `30-z4-eq.conf` | PipeWire filter-chain sink: Logitech Z4 music EQ |
+| `31-dt990pro-eq.conf` | PipeWire filter-chain sink: DT990Pro + FiiO E10 gaming EQ |
 | `99-deej.rules` | udev rule: stable `/dev/ttyDeej` symlink + disables USB autosuspend |
 | `install.sh` | One-shot installer: copies binaries, configs, services, enables units |
 
@@ -48,7 +50,7 @@ sudo cp 99-deej.rules /etc/udev/rules.d/99-deej.rules
 sudo udevadm control --reload-rules
 sudo udevadm trigger
 
-# Restart PipeWire to activate the loopback
+# Restart PipeWire to activate the EQ sinks and loopback
 systemctl --user restart pipewire pipewire-pulse
 
 # Start deej + watchdog
@@ -63,14 +65,23 @@ journalctl --user -u deej-watchdog.service -f
 
 ## Architecture
 
-### Dual audio output (stable approach)
+### Dual audio output with per-device EQ (stable approach)
 
-The dual-output is handled by a **native PipeWire loopback** configured in `~/.config/pipewire/pipewire.conf.d/10-loopback-fiio.conf` (installed from `10-loopback-fiio.conf`).
+The dual-output is handled by **two native PipeWire filter-chain sinks** plus a **loopback**:
 
-- Default sink = internal audio (Lautsprecher)
-- Loopback reads the internal audio sink's monitor and plays it to the FiiO E10 (Kopfhörer) simultaneously
-- PipeWire manages the loopback natively — survives sleep/wake and PipeWire restarts
-- No watchdog or `pactl load-module` needed (those disappear on PipeWire restart)
+- `z4-eq-sink` is the default sink. Apps play here.
+  - Applies a music-focused EQ for the **Logitech Z4** speakers.
+  - Outputs to the internal audio sink (`alsa_output.pci-0000_00_1f.3.analog-stereo`).
+- A loopback reads `z4-eq-sink`'s monitor (unprocessed signal) and feeds the `dt990-eq-sink`.
+- `dt990-eq-sink` applies a gaming-focused EQ for the **DT990Pro 250 Ω** on the **FiiO E10**.
+  - Outputs to the FiiO USB DAC sink (`alsa_output.usb-FiiO_DigiHug_USB_Audio-01.analog-stereo`).
+
+Configs in `~/.config/pipewire/pipewire.conf.d/`:
+- `30-z4-eq.conf` — Logitech Z4 EQ
+- `31-dt990pro-eq.conf` — DT990Pro + FiiO E10 EQ
+- `10-loopback-eq-split.conf` — loopback from Z4-EQ to DT990-EQ
+
+This gives each device its own tone while both play the same source simultaneously.
 
 ### Volume control via deej
 
@@ -78,8 +89,8 @@ Deej maps sliders to PipeWire sessions:
 
 | Slider | Config entry | What it controls |
 |---|---|---|
-| 0 | `"Internes Audio Analoges Stereo [Out]"` | Internal audio sink = speaker volume |
-| 1 | `"Fiio E10 Analoges Stereo [Out]"` | FiiO E10 headphone sink volume |
+| 0 | `"Internes Audio Analoges Stereo [Out]"` | Speaker volume (Z4 EQ output stream) |
+| 1 | `"Fiio E10 Analoges Stereo"` | FiiO E10 headphone volume |
 | 2 | `"Antlion USB Microphone Mono"` | Microphone input gain |
 | 3 | `zen`, `brave`, `Discord`, `steam`, `electron` | Browsers, Discord, Steam, Deezer/Electron apps |
 | 4 | `steamwebhelper`, `proton`, `wine64-preloader`, `wine`, ... | Steam helpers, Proton, and most Windows/Proton games |
@@ -87,8 +98,9 @@ Deej maps sliders to PipeWire sessions:
 > **Notes:**
 > - deej matches on `application.process.binary`. Most Proton/Windows games appear as `wine64-preloader`; add other game-specific names as needed.
 > - On startup, deej waits **3 seconds** before applying slider values. This lets noisy potentiometer readings settle and prevents volume jumps to phantom values.
+> - `noise_reduction` is set to `high` to avoid OSD spam when a slider is near 0 %.
 
-Slider 0 and 1 are independent: slider 1 is a headphone-only trim, slider 0 is master for speakers (and what the loopback mirrors to headphones).
+Slider 0 and 1 are independent: slider 0 controls speakers, slider 1 controls headphones.
 
 ### Serial port stability
 
@@ -98,7 +110,7 @@ The Arduino has an unstable USB port assignment (`ttyUSB0` / `ttyUSB1`). A **ude
 
 | Service | Purpose |
 |---|---|
-| `deej.service` | Starts `deej-launch.sh` (sets Hyprland sig, waits for PipeWire, sets loopback volume, then runs deej). Depends on `pipewire.service` and `pipewire-pulse.service`. |
+| `deej.service` | Starts `deej-launch.sh` (sets Hyprland sig, waits for PipeWire, sets default sink to `z4-eq-sink`, sets loopback volume, then runs deej). Depends on `pipewire.service` and `pipewire-pulse.service`. |
 | `deej-watchdog.service` | Monitors `/dev/ttyDeej` every 5 s. Starts deej when the device appears, stops it when it disappears, restarts it when the port changes. |
 
 **Obsolete services — must not be enabled:**
@@ -120,7 +132,7 @@ These are hardcoded in `10-loopback-fiio.conf` and the udev rule. If the hardwar
 
 ## Troubleshooting
 
-- **No sound on FiiO after restart**: Check `pactl list short modules | grep loopback` — if empty, run `systemctl --user restart pipewire` (native config should auto-reload).
+- **No sound on FiiO after restart**: Run `systemctl --user restart pipewire` to reload the native loopback + filter-chain config. Check `wpctl status` that `dt990-eq-sink` and `loopback_playback_fiio` exist.
 - **Sink not found by deej**: Run `pw_demo.go` or `pactl list short sinks` to verify names match `config.yaml`. For hardware sinks check `wpctl status`.
 - **Serial port permission denied**: Add user to `uucp` group: `sudo usermod -aG uucp $USER`.
 - **Serial port keeps changing (ttyUSB0 / ttyUSB1)**: The udev rule in `/etc/udev/rules.d/99-deej.rules` creates `/dev/ttyDeej`. If the hardware changes, update both `99-deej.rules` and `AGENTS.md`, then reload with `sudo udevadm control --reload-rules && sudo udevadm trigger`.

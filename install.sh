@@ -25,11 +25,14 @@ else
     echo "  sudo udevadm control --reload-rules && sudo udevadm trigger"
 fi
 
-# --- PipeWire nativer Loopback ---
+# --- PipeWire nativer Loopback + EQ Sinks ---
 PIPEWIRE_CONF_DIR="$HOME/.config/pipewire/pipewire.conf.d"
 mkdir -p "$PIPEWIRE_CONF_DIR"
-cp 10-loopback-fiio.conf "$PIPEWIRE_CONF_DIR/10-loopback-fiio.conf"
-echo "PipeWire Loopback-Config installiert nach $PIPEWIRE_CONF_DIR"
+cp 10-loopback-eq-split.conf "$PIPEWIRE_CONF_DIR/10-loopback-eq-split.conf"
+cp 30-z4-eq.conf "$PIPEWIRE_CONF_DIR/30-z4-eq.conf"
+cp 31-dt990pro-eq.conf "$PIPEWIRE_CONF_DIR/31-dt990pro-eq.conf"
+rm -f "$PIPEWIRE_CONF_DIR/10-loopback-fiio.conf"
+echo "PipeWire Loopback- + EQ-Configs installiert nach $PIPEWIRE_CONF_DIR"
 
 # --- Systemd Services ---
 mkdir -p "$HOME/.config/systemd/user"
