@@ -1,6 +1,6 @@
 # deej-linux
 
-A Linux **PipeWire** setup for the [deej](https://github.com/omriharel/deej) hardware audio mixer, featuring native loopback dual-output and an automatic device watchdog.
+A Linux **PipeWire** setup for the [deej](https://github.com/omriharel/deej) hardware audio mixer, featuring native dual-output with per-device EQ and an automatic device watchdog.
 
 > This is not a fork of deej itself. It is a complete Linux configuration layer — config, installer, systemd services, and PipeWire loopback — built on top of the upstream deej project.
 
@@ -8,7 +8,7 @@ A Linux **PipeWire** setup for the [deej](https://github.com/omriharel/deej) har
 
 ## Features
 
-- **PipeWire-native loopback** for simultaneous output to speakers (internal audio) and headphones (FiiO E10)
+- **PipeWire-native dual-output with per-device EQ**: Logitech Z4 speakers (music EQ) and DT 990 Pro on FiiO E10 (gaming EQ) play the same source simultaneously
 - **5-channel mixer** (speakers, headphones, microphone, browser/Discord/Steam/Deezer, games)
 - **Automatic device watchdog** — deej starts, stops, and restarts itself when the Arduino is unplugged, replugged, or changes USB ports
 - **Stable serial port** via udev rule (`/dev/ttyDeej`) — independent of `ttyUSB0` / `ttyUSB1`
@@ -55,10 +55,10 @@ systemctl --user enable deej-watchdog.service
 | 0 | Internal Audio | Speakers — master volume |
 | 1 | FiiO E10 | Headphones — independent trim |
 | 2 | Antlion USB Microphone Mono | Microphone input gain |
-| 3 | zen, brave, Discord, steam, electron | Browser, Discord, Steam, Deezer (Electron) |
+| 3 | di-tui, zen, brave, Discord, steam, electron | Terminal player, browser, Discord, Steam, Deezer (Electron) |
 | 4 | steamwebhelper, proton, wine64-preloader, wine, ... | Steam helpers, Proton, and most Windows/Proton games |
 
-Sliders 0 and 1 are **independent**: slider 0 is the master for speakers (and the signal the loopback mirrors to headphones). Slider 1 only adjusts the headphone loopback volume.
+Sliders 0 and 1 are **independent**: slider 0 controls the speakers, slider 1 the headphones.
 
 > **Notes:**
 > - Most Proton/Windows games appear as `wine64-preloader` in PipeWire, so slider 4 covers them generically. Some games may need their specific name added to `config.yaml`.
@@ -69,13 +69,15 @@ Sliders 0 and 1 are **independent**: slider 0 is the master for speakers (and th
 
 ## Architecture
 
-### Dual-Output via PipeWire Loopback
+### Dual-Output with EQ via PipeWire
 
-Instead of `pactl load-module` (which disappears on PipeWire restart), we use a **native PipeWire loopback** configured in `~/.config/pipewire/pipewire.conf.d/10-loopback-fiio.conf`:
+Instead of `pactl load-module` (which disappears on PipeWire restart), two **native filter-chain sinks** plus a **loopback** live in `~/.config/pipewire/pipewire.conf.d/`:
 
-- **Capture**: monitor of the internal audio sink
-- **Playback**: FiiO E10 USB DAC
-- PipeWire manages the loopback natively — survives sleep/wake and restarts
+- `30-z4-eq.conf`: `z4-eq-sink` (default sink, music EQ) outputs to the internal audio sink for the Logitech Z4
+- `31-dt990pro-eq.conf`: `dt990-eq-sink` (gaming EQ) outputs to the FiiO E10 USB DAC for the DT 990 Pro
+- `10-loopback-eq-split.conf`: loopback from the unprocessed `z4-eq-sink` signal to `dt990-eq-sink`
+
+PipeWire manages everything natively — survives sleep/wake and restarts. `deej-launch.sh` sets `z4-eq-sink` as default sink on start.
 
 ### Serial Port Stability
 
@@ -100,11 +102,15 @@ This covers: USB reset, unplug/replug, sleep/wake, sporadic port jumps.
 ├── deej-official/          # Upstream deej (Go source, fork of omriharel/deej)
 ├── deej-test               # Production binary (copied to ~/deej/deej by install.sh)
 ├── config.yaml             # Deej config (sliders, serial port, noise reduction)
-├── deej-launch.sh          # Wrapper: Hyprland sig, PipeWire wait, loopback volume
+├── deej-launch.sh          # Wrapper: PipeWire wait, default sink, loopback volume
 ├── deej-watchdog.sh        # Device monitor for automatic restarts
 ├── deej.service            # systemd unit for deej
 ├── deej-watchdog.service   # systemd unit for the watchdog
-├── 10-loopback-fiio.conf   # PipeWire loopback config
+├── 10-loopback-eq-split.conf  # PipeWire loopback Z4-EQ -> DT990-EQ
+├── 30-z4-eq.conf           # PipeWire filter-chain sink: Logitech Z4 EQ
+├── 31-dt990pro-eq.conf     # PipeWire filter-chain sink: DT990Pro + FiiO E10 EQ
+├── 99-deej.rules           # udev rule: /dev/ttyDeej + no USB autosuspend
+├── docs/                   # Plans and specs
 ├── install.sh              # One-shot installer
 ├── pw_demo.go              # PipeWire diagnostic tool (find node names)
 └── AGENTS.md               # Technical details for AI coding agents
@@ -129,7 +135,7 @@ go build -o ../deej-test ./...
 
 **No sound on FiiO**
 → `systemctl --user restart pipewire pipewire-pulse`
-→ The loopback is native and should rebuild itself automatically.
+→ `wpctl status` must list `dt990-eq-sink` and `loopback_playback_fiio`.
 
 **Serial port permission denied**
 → `sudo usermod -aG uucp $USER` and re-login.
@@ -147,7 +153,7 @@ go build -o ../deej-test ./...
 | FiiO E10 USB DAC | `alsa_output.usb-FiiO_DigiHug_USB_Audio-01.analog-stereo` |
 | Arduino | FT232 (`0403:6001`, Serial `A5069RR4`) |
 
-If hardware changes: update `10-loopback-fiio.conf` and the udev rule.
+If hardware changes: update the EQ configs (`30-z4-eq.conf`, `31-dt990pro-eq.conf`) and the udev rule.
 
 ---
 
